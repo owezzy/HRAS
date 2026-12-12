@@ -9,9 +9,14 @@ Both services run on Cloudflare and deploy with Wrangler from this repository.
 | `hras-frontend` | `frontend` | Worker via [OpenNext](https://opennext.js.org/cloudflare) | https://hras.owenadirah.com |
 | `hras-backend` | `backend/cloudflare` | Worker + Container built from `backend/Dockerfile` | https://hras-api.owenadirah.com |
 
-The backend Worker forwards every request to one named container instance
-(`max_instances: 1`). The container sleeps after 30 minutes without requests and
-starts again on the next request.
+The backend Worker forwards API requests to one named container instance
+(`max_instances: 1`). Only the backend's own paths reach it (`/health`, the API
+docs and `/api/v1/chat`, `/admin` and `/conversations`, listed in
+`backend/cloudflare/src/paths.ts`). The Worker answers `/` itself and returns 404
+for everything else, so bots probing random URLs don't start the container. The
+container sleeps after 10 minutes without requests and starts again on the next
+request. While awake, the `standard-1` instance bills its 4 GiB of memory, so
+keeping it asleep keeps the bill near the $5 Workers Paid minimum.
 
 ## Prerequisites
 

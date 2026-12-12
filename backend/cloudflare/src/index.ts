@@ -1,5 +1,7 @@
 import { Container, getContainer } from '@cloudflare/containers';
 
+import { servedByContainer } from './paths';
+
 // Every Worker var and secret is a string; bindings (like BACKEND) are objects and stay behind.
 function containerEnv(env: Env): Record<string, string> {
 	const vars = Object.fromEntries(
@@ -20,7 +22,9 @@ function containerEnv(env: Env): Record<string, string> {
 
 export class Backend extends Container<Env> {
 	defaultPort = 8000;
-	sleepAfter = '30m';
+	// Sleeping after 10 idle minutes keeps a conversation on a warm instance while an
+	// unused backend costs almost nothing: a standard-1 instance bills its 4 GiB while awake.
+	sleepAfter = '10m';
 
 	constructor(ctx: DurableObjectState<{}>, env: Env) {
 		super(ctx, env);
@@ -31,6 +35,15 @@ export class Backend extends Container<Env> {
 export default {
 	// One named instance: the vector store lives on that container's disk, so every request must reach it.
 	async fetch(request: Request, env: Env): Promise<Response> {
+		const { pathname } = new URL(request.url);
+
+		// The backend's welcome message, answered here so a bot hitting the bare domain doesn't start the container.
+		if (pathname === '/') {
+			return Response.json({ message: 'Welcome to HRAS - Human Rights Advisory System' });
+		}
+
+		if (!servedByContainer(pathname)) return new Response('Not found', { status: 404 });
+
 		return getContainer(env.BACKEND).fetch(request);
 	}
 };
